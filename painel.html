@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Next Dispara — Painel</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230b0f0e'/%3E%3Cpath d='M5 12 19 5l-4.5 14-3-5.5L5 12z' fill='%2316c784'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/painel.css">
+</head>
+<body>
+
+<!-- ===== TELA DE LOGIN (demonstrativo/local) ===== -->
+<section id="tela-login" class="login-tela">
+  <div class="login-cartao">
+    <a class="marca" href="index.html" style="margin-bottom:18px">
+      <span class="simbolo"><svg viewBox="0 0 24 24" fill="none" width="20" height="20"><path d="M3 11.5 21 3l-6 18-3.6-7.4L3 11.5Z" fill="#16c784"/></svg></span>
+      Next&nbsp;Dispara
+    </a>
+    <h1 style="margin:0 0 6px;font-size:1.45rem">Entrar no painel</h1>
+    <p style="color:var(--cinza);margin:0 0 8px">Login demonstrativo em <strong>modo de teste</strong>: nada sai no WhatsApp de verdade e nenhuma cobrança é feita. O login real entra com o Supabase (ver README).</p>
+    <label for="login-nome">Seu nome ou empresa</label>
+    <input id="login-nome" placeholder="Ex.: Next Leads" autocomplete="organization">
+    <label for="login-tipo">Entrar como</label>
+    <select id="login-tipo">
+      <option value="cliente">Cliente (empresa)</option>
+      <option value="dona">Dona da plataforma (administrador)</option>
+    </select>
+    <p style="font-size:.85rem;color:var(--cinza)">⚠️ Em produção, quem é a dona é definido no servidor (Supabase Auth + regra de dona) — nunca por escolha nesta tela. Isto aqui é só demonstração local.</p>
+    <button class="btn btn-verde" id="btn-entrar" style="width:100%;justify-content:center;margin-top:8px">Entrar em modo de teste</button>
+    <p style="text-align:center;margin:16px 0 0"><a href="index.html" style="color:var(--cinza)">← Voltar para a página inicial</a></p>
+  </div>
+</section>
+
+<!-- ===== PAINEL ===== -->
+<div id="painel" class="layout oculto">
+  <aside class="lateral">
+    <a class="marca" href="index.html">
+      <span class="simbolo"><svg viewBox="0 0 24 24" fill="none" width="20" height="20"><path d="M3 11.5 21 3l-6 18-3.6-7.4L3 11.5Z" fill="#16c784"/></svg></span>
+      Next&nbsp;Dispara
+    </a>
+    <nav id="menu-lateral"></nav>
+    <div class="rodape-lateral">
+      <div id="quem-esta"></div>
+      <button class="nav-btn" id="btn-sair" style="padding-left:0">🚪 Sair</button>
+    </div>
+  </aside>
+  <main class="conteudo">
+    <div class="faixa-teste">🧪 <strong>Modo de teste:</strong> nada sai no WhatsApp de verdade, nenhuma cobrança é feita e não há custo. O envio e o pagamento reais entram quando conectar o WhatsApp oficial (Meta) e o Mercado Pago.</div>
+    <div id="conteudo-aba"></div>
+  </main>
+</div>
+
+<script src="assets/config.js"></script>
+<script src="assets/painel.js"></script>
+</body>
+</html>
