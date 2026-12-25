@@ -52,9 +52,12 @@ returns uuid language sql stable security definer set search_path = public as $$
 $$;
 
 -- ---------------------------------------------------------------------
--- Planos (valores definidos pela Nex em 23/12/2026)
--- limite_dia nulo = ilimitado no plano (Enterprise)
--- preco nulo = sob consulta (Enterprise)
+-- Planos e pacotes (tabela definida pela Nex em 25/12/2026)
+-- Cliente escolhe OU plano mensal OU pacote diário: separados, não somam.
+-- Mensais (Básico/Profissional): diferença por RECURSOS. O limite diário
+--   dos mensais ainda NÃO foi definido, por isso limite_dia fica nulo
+--   (sem trava do plano; no envio real vale o limite liberado pela Meta).
+-- Pacotes diários: limite_dia = volume de números daquele dia.
 -- ---------------------------------------------------------------------
 create table if not exists public.planos (
   id          text primary key,
@@ -66,16 +69,18 @@ create table if not exists public.planos (
 );
 
 insert into public.planos (id, nome, preco, periodo, limite_dia) values
-  ('teste',        'Teste grátis', 0,       'teste', 100),    -- 3 dias, 100 números/dia, sem cartão
-  ('diario',       'Diário',       99.99,   'dia',   500),    -- R$ 99,99/dia, 500 números naquele dia
-  ('mensal',       'Mensal',       1800.00, 'mes',   1000),   -- R$ 1.800/mês, 1.000/dia
-  ('premium',      'Premium',      6899.00, 'mes',   5000),   -- R$ 6.899/mês, 5.000/dia
-  ('premium-plus', 'Premium Plus', 9999.00, 'mes',   10000),  -- R$ 9.999/mês, 10.000/dia
-  ('enterprise',   'Enterprise',   null,    'mes',   null)    -- sob consulta, ilimitado no plano
+  ('teste',        'Teste grátis', 0,      'teste', 100),   -- 3 dias, 100 números/dia, sem cartão
+  ('basico',       'Básico',       99.00,  'mes',   null),  -- R$ 99/mês: disparo em massa, importação por planilha/CSV, personalização básica, agendamento, relatório de envios
+  ('profissional', 'Profissional', 139.00, 'mes',   null),  -- R$ 139/mês: tudo do Básico + nome do contato, segmentação, múltiplas campanhas, relatórios de desempenho, listas, suporte prioritário
+  ('pacote-1000',  'Pacote diário — até 1.000 números',  10.90, 'dia', 1000),
+  ('pacote-3000',  'Pacote diário — até 3.000 números',  30.90, 'dia', 3000),
+  ('pacote-5000',  'Pacote diário — até 5.000 números',  50.90, 'dia', 5000),
+  ('pacote-10000', 'Pacote diário — até 10.000 números', 90.90, 'dia', 10000)
 on conflict (id) do update
   set nome = excluded.nome, preco = excluded.preco,
-      periodo = excluded.periodo, limite_dia = excluded.limite_dia;
--- Em todos os planos: campanhas ilimitadas e tarifa da Meta cobrada à parte.
+      periodo = excluded.periodo, limite_dia = excluded.limite_dia,
+      ativo = true;
+-- Em todos os planos e pacotes: campanhas ilimitadas e tarifa da Meta cobrada à parte.
 
 -- ---------------------------------------------------------------------
 -- Assinaturas (qual plano cada empresa está usando)
@@ -312,3 +317,39 @@ create policy destinatarios_acesso on public.campanha_destinatarios for all
 --    select id, 'Nex', 'dona' from auth.users where email = 'SEU-EMAIL-AQUI'
 --    on conflict (id) do update set papel = 'dona';
 -- =====================================================================
+
+-- =====================================================================
+-- ATUALIZAÇÃO DA TABELA DE PREÇOS (25/12/2026) — para banco JÁ criado
+-- =====================================================================
+-- Se o seu Supabase já foi criado com a tabela antiga, você NÃO precisa
+-- rodar o arquivo inteiro de novo: copie só este bloco (da linha
+-- "insert into public.planos" até o fim), cole no SQL Editor e clique
+-- em "Run". Pode rodar mais de uma vez, sem duplicar nada.
+-- Os planos antigos são só DESATIVADOS (ativo = false), não apagados,
+-- para não quebrar assinaturas/cobranças que já apontem para eles.
+-- =====================================================================
+insert into public.planos (id, nome, preco, periodo, limite_dia) values
+  ('teste',        'Teste grátis', 0,      'teste', 100),
+  ('basico',       'Básico',       99.00,  'mes',   null),
+  ('profissional', 'Profissional', 139.00, 'mes',   null),
+  ('pacote-1000',  'Pacote diário — até 1.000 números',  10.90, 'dia', 1000),
+  ('pacote-3000',  'Pacote diário — até 3.000 números',  30.90, 'dia', 3000),
+  ('pacote-5000',  'Pacote diário — até 5.000 números',  50.90, 'dia', 5000),
+  ('pacote-10000', 'Pacote diário — até 10.000 números', 90.90, 'dia', 10000)
+on conflict (id) do update
+  set nome = excluded.nome, preco = excluded.preco,
+      periodo = excluded.periodo, limite_dia = excluded.limite_dia,
+      ativo = true;
+
+-- Desativa os planos da tabela antiga (seguro: não apaga histórico).
+update public.planos
+   set ativo = false
+ where id in ('diario', 'mensal', 'premium', 'premium-plus', 'enterprise');
+
+-- (Opcional, só se quiser apagar de vez os antigos que NINGUÉM usa.
+--  Descomente as 4 linhas abaixo apenas depois de conferir que está
+--  tudo certo. Se alguma assinatura/cobrança usar o plano, ele fica.)
+-- delete from public.planos p
+--  where p.id in ('diario', 'mensal', 'premium', 'premium-plus', 'enterprise')
+--    and not exists (select 1 from public.assinaturas a where a.plano_id = p.id)
+--    and not exists (select 1 from public.cobrancas c where c.plano_id = p.id);
