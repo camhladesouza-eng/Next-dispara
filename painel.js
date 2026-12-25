@@ -12,20 +12,28 @@
 
 "use strict";
 
-/* ---------- Planos oficiais da Next Dispara ---------- */
+/* ---------- Planos oficiais da Next Dispara (tabela de 25/12/2026) ---------- */
+/* Cliente escolhe OU plano mensal OU pacote diário — são separados, não somam.
+   Mensais: a diferença é por RECURSOS. Limite diário dos mensais ainda NÃO foi
+   definido pela Nex, por isso limiteDia = null (sem trava do plano; no envio
+   real vale o limite liberado pela Meta). Pacotes diários: limiteDia = volume
+   daquele dia. Campanhas ilimitadas em tudo; tarifa da Meta à parte. */
 const PLANOS = [
-  { id: "teste",        nome: "Teste grátis", preco: 0,       periodo: "3 dias",  limiteDia: 100,   rotuloPreco: "Grátis por 3 dias" },
-  { id: "diario",       nome: "Diário",       preco: 99.99,   periodo: "dia",     limiteDia: 500,   rotuloPreco: "R$ 99,99/dia" },
-  { id: "mensal",       nome: "Mensal",       preco: 1800,    periodo: "mês",     limiteDia: 1000,  rotuloPreco: "R$ 1.800/mês" },
-  { id: "premium",      nome: "Premium",      preco: 6899,    periodo: "mês",     limiteDia: 5000,  rotuloPreco: "R$ 6.899/mês" },
-  { id: "premium-plus", nome: "Premium Plus", preco: 9999,    periodo: "mês",     limiteDia: 10000, rotuloPreco: "R$ 9.999/mês" },
-  { id: "enterprise",   nome: "Enterprise",   preco: null,    periodo: "mês",     limiteDia: null,  rotuloPreco: "Sob consulta" },
+  { id: "teste",        tipo: "teste",  nome: "Teste grátis", preco: 0,     periodo: "3 dias", limiteDia: 100,   rotuloPreco: "Grátis por 3 dias", recursos: [] },
+  { id: "basico",       tipo: "mensal", nome: "Básico",       preco: 99,    periodo: "mês",    limiteDia: null,  rotuloPreco: "R$ 99/mês",
+    recursos: ["Disparo de mensagens em massa", "Importação de contatos por planilha/CSV", "Personalização básica das mensagens", "Agendamento de campanhas", "Relatório de envios"] },
+  { id: "profissional", tipo: "mensal", nome: "Profissional", preco: 139,   periodo: "mês",    limiteDia: null,  rotuloPreco: "R$ 139/mês",
+    recursos: ["Todos os recursos do Básico", "Personalização com nome do contato", "Campanhas segmentadas", "Agendamento de múltiplas campanhas", "Relatórios de desempenho", "Gerenciamento de listas", "Suporte prioritário"] },
+  { id: "pacote-1000",  tipo: "pacote", nome: "Pacote diário — até 1.000 números",  preco: 10.90, periodo: "dia", limiteDia: 1000,  rotuloPreco: "R$ 10,90/dia", recursos: [] },
+  { id: "pacote-3000",  tipo: "pacote", nome: "Pacote diário — até 3.000 números",  preco: 30.90, periodo: "dia", limiteDia: 3000,  rotuloPreco: "R$ 30,90/dia", recursos: [] },
+  { id: "pacote-5000",  tipo: "pacote", nome: "Pacote diário — até 5.000 números",  preco: 50.90, periodo: "dia", limiteDia: 5000,  rotuloPreco: "R$ 50,90/dia", recursos: [] },
+  { id: "pacote-10000", tipo: "pacote", nome: "Pacote diário — até 10.000 números", preco: 90.90, periodo: "dia", limiteDia: 10000, rotuloPreco: "R$ 90,90/dia", recursos: [] },
 ];
 const CAPACIDADE_NUMEROS = 50; // total de números remetentes conectados na plataforma
 
 const planoPorId = (id) => PLANOS.find((p) => p.id === id) || PLANOS[0];
 const hoje = () => new Date().toISOString().slice(0, 10);
-const fmtBRL = (v) => v == null ? "Sob consulta" : v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const fmtBRL = (v) => v == null ? "—" : v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 /* ---------- Estado (localStorage, só demonstração) ---------- */
@@ -52,8 +60,8 @@ function estadoInicial() {
     // Visão da dona (demonstração) — nunca aparece para o cliente
     empresas: [
       { id: 1, nome: "Next Leads", planoId: "teste", status: "teste", diaTeste: 1, vencimento: null, usoHoje: 0, numeros: 1 },
-      { id: 2, nome: "Empresa Exemplo A", planoId: "mensal", status: "ativa", diaTeste: null, vencimento: "2027-01-23", usoHoje: 340, numeros: 2 },
-      { id: 3, nome: "Empresa Exemplo B", planoId: "diario", status: "pausada", diaTeste: null, vencimento: null, usoHoje: 0, numeros: 1 },
+      { id: 2, nome: "Empresa Exemplo A", planoId: "profissional", status: "ativa", diaTeste: null, vencimento: "2027-01-23", usoHoje: 340, numeros: 2 },
+      { id: 3, nome: "Empresa Exemplo B", planoId: "pacote-1000", status: "pausada", diaTeste: null, vencimento: null, usoHoje: 0, numeros: 1 },
     ],
     numerosConectados: 4, // contador X/50 (só visão da dona)
   };
@@ -61,11 +69,15 @@ function estadoInicial() {
 let S;
 try { S = JSON.parse(localStorage.getItem(CHAVE)) || estadoInicial(); }
 catch { S = estadoInicial(); }
+// Migração: quem testou com a tabela antiga cai no plano novo equivalente.
+const MAPA_PLANOS_ANTIGOS = { diario: "pacote-1000", mensal: "profissional", premium: "profissional", "premium-plus": "profissional", enterprise: "profissional" };
+if (MAPA_PLANOS_ANTIGOS[S.minhaArea.planoId]) S.minhaArea.planoId = MAPA_PLANOS_ANTIGOS[S.minhaArea.planoId];
+(S.empresas || []).forEach((e) => { if (MAPA_PLANOS_ANTIGOS[e.planoId]) e.planoId = MAPA_PLANOS_ANTIGOS[e.planoId]; });
 if (S.minhaArea.dataUso !== hoje()) { S.minhaArea.usoHoje = 0; S.minhaArea.dataUso = hoje(); }
 const salvar = () => localStorage.setItem(CHAVE, JSON.stringify(S));
 
 /* ---------- Regras do plano ---------- */
-function limiteDoDia() { return planoPorId(S.minhaArea.planoId).limiteDia; } // null = ilimitado
+function limiteDoDia() { return planoPorId(S.minhaArea.planoId).limiteDia; } // null = sem trava do plano (mensais; vale o limite da Meta)
 function restantesHoje() {
   const lim = limiteDoDia();
   return lim == null ? Infinity : Math.max(0, lim - S.minhaArea.usoHoje);
@@ -125,7 +137,7 @@ function telaInicio() {
         <div class="numero"><div class="rotulo">Seu plano</div><div class="valor" style="font-size:1.3rem">${plano.nome}</div>
           <div>${S.minhaArea.status === "teste" ? `Teste grátis — dia ${S.minhaArea.diaTeste} de 3` : plano.rotuloPreco} ${tagStatus(S.minhaArea.status)}</div></div>
         <div class="numero"><div class="rotulo">Disparos de hoje</div><div class="valor">${S.minhaArea.usoHoje}${lim ? ` <span style="font-size:1rem;color:var(--cinza)">/ ${lim.toLocaleString("pt-BR")}</span>` : ""}</div>
-          ${lim ? `<div class="barra"><i style="width:${pct}%"></i></div><div style="font-size:.88rem;color:var(--cinza);margin-top:6px">Restam ${restantesHoje().toLocaleString("pt-BR")} números hoje</div>` : `<div style="font-size:.88rem;color:var(--cinza)">Ilimitado no plano (vale o limite da Meta no envio real)</div>`}</div>
+          ${lim ? `<div class="barra"><i style="width:${pct}%"></i></div><div style="font-size:.88rem;color:var(--cinza);margin-top:6px">Restam ${restantesHoje().toLocaleString("pt-BR")} números hoje</div>` : `<div style="font-size:.88rem;color:var(--cinza)">Sem limite de números do plano por enquanto (no envio real vale o limite liberado pela Meta)</div>`}</div>
         <div class="numero"><div class="rotulo">Contatos prontos</div><div class="valor">${elegiveis}</div><div style="font-size:.88rem;color:var(--cinza)">${S.contatos.filter((c) => c.bloqueado).length} bloqueado(s) por SAIR</div></div>
         <div class="numero"><div class="rotulo">Campanhas criadas</div><div class="valor">${S.campanhas.length}</div><div style="font-size:.88rem;color:var(--cinza)">Sem limite de campanhas</div></div>
       </div>
@@ -259,7 +271,7 @@ function telaDisparar() {
     `<tr><td>${esc(c.nome)}</td><td>${esc(c.data)}</td><td>${c.enviados}</td><td>${c.fila}</td><td>${c.imagem ? "Com imagem" : "Só texto"}</td></tr>`).join("");
   return cabecalho("Disparar", "Campanhas ilimitadas — o limite é só de números por dia, somando todas as campanhas. O excedente fica na fila para o dia seguinte.")
     + `<div class="bloco">
-        <p><strong>Público pronto:</strong> ${elegiveis.length} contato(s) · <strong>Uso de hoje:</strong> ${S.minhaArea.usoHoje}${lim ? ` de ${lim.toLocaleString("pt-BR")}` : " (ilimitado no plano)"} · <strong>Restam hoje:</strong> ${lim ? restantesHoje().toLocaleString("pt-BR") : "—"}</p>
+        <p><strong>Público pronto:</strong> ${elegiveis.length} contato(s) · <strong>Uso de hoje:</strong> ${S.minhaArea.usoHoje}${lim ? ` de ${lim.toLocaleString("pt-BR")}` : " (sem limite do plano por enquanto)"} · <strong>Restam hoje:</strong> ${lim ? restantesHoje().toLocaleString("pt-BR") : "—"}</p>
         <p><strong>Mensagem:</strong> ${esc(S.mensagem.texto) || "<em>nenhuma mensagem salva ainda (aba Mensagem)</em>"}${S.mensagem.imagemDataUrl ? " · com imagem" : ""}</p>
         ${!areaLiberada() ? `<div class="alerta erro">Área pausada — fale com a Next Dispara ou escolha um plano na aba Pagamento.</div>` : ""}
         <label>Nome da campanha</label>
@@ -328,23 +340,24 @@ function ligarRespostas() {
 /* ---------- Pagamento (Mercado Pago, modo de teste) ---------- */
 function telaPagamento() {
   const atual = planoPorId(S.minhaArea.planoId);
-  const cartoes = PLANOS.filter((p) => p.id !== "teste").map((p) => `
-    <div class="plano ${S.minhaArea.planoId === p.id ? "destaque" : ""}">
-      <h3>${p.nome}</h3>
-      <div class="preco" style="font-size:1.45rem">${p.preco == null ? "Sob consulta" : fmtBRL(p.preco)}</div>
-      <div class="periodo">${p.id === "diario" ? "por dia" : "por mês"}</div>
+  const cartao = (plano) => `
+    <div class="plano ${S.minhaArea.planoId === plano.id ? "destaque" : ""}">
+      <h3>${plano.nome}</h3>
+      <div class="preco" style="font-size:1.45rem">${fmtBRL(plano.preco)}</div>
+      <div class="periodo">${plano.tipo === "pacote" ? "naquele dia (avulso)" : "por mês"}</div>
       <ul>
-        <li>${p.limiteDia ? `Até ${p.limiteDia.toLocaleString("pt-BR")} números ${p.id === "diario" ? "naquele dia" : "por dia"}` : "Números ilimitados por dia no plano"}</li>
+        ${plano.tipo === "pacote" ? `<li>Até ${plano.limiteDia.toLocaleString("pt-BR")} números naquele dia</li>` : ""}
+        ${(plano.recursos || []).map((r) => `<li>${r}</li>`).join("")}
         <li>Campanhas ilimitadas</li>
         <li>Tarifa da Meta à parte</li>
       </ul>
-      ${p.preco == null
-        ? `<button class="btn btn-claro" data-enterprise>Falar com a Next Dispara</button>`
-        : `<button class="btn ${S.minhaArea.planoId === p.id ? "btn-verde" : "btn-claro"}" data-assinar="${p.id}">${S.minhaArea.planoId === p.id ? "Plano atual" : "Assinar (teste)"}</button>`}
-    </div>`).join("");
+      <button class="btn ${S.minhaArea.planoId === plano.id ? "btn-verde" : "btn-claro"}" data-assinar="${plano.id}">${S.minhaArea.planoId === plano.id ? "Plano atual" : (plano.tipo === "pacote" ? "Comprar pacote (teste)" : "Assinar (teste)")}</button>
+    </div>`;
+  const mensais = PLANOS.filter((pl) => pl.tipo === "mensal").map(cartao).join("");
+  const pacotes = PLANOS.filter((pl) => pl.tipo === "pacote").map(cartao).join("");
   const historico = S.cobrancas.slice().reverse().map((c) =>
     `<tr><td>${esc(c.data)}</td><td>${esc(c.plano)}</td><td>${fmtBRL(c.valor)}</td><td>${esc(c.forma)}</td><td>${c.status === "aprovada" ? '<span class="tag">Aprovada (teste)</span>' : '<span class="tag amarela">Pendente (teste)</span>'}</td></tr>`).join("");
-  return cabecalho("Pagamento", "Pagamento via Mercado Pago — Pix, cartão de crédito ou boleto. Em modo de teste: nada é cobrado e nenhum dado de cartão é pedido ou guardado.")
+  return cabecalho("Pagamento", "Pagamento via Mercado Pago — Pix, cartão de crédito ou boleto. Você escolhe OU um plano mensal OU um pacote diário: são separados, não somam. Em modo de teste: nada é cobrado e nenhum dado de cartão é pedido ou guardado.")
     + `<div class="bloco">
         <p><strong>Status:</strong> ${S.minhaArea.status === "teste" ? `Teste grátis — dia ${S.minhaArea.diaTeste} de 3 (100 números/dia, sem cartão)` : `${atual.nome} · ${tagStatus(S.minhaArea.status)}`}
         ${S.minhaArea.vencimento ? ` · <strong>Próximo vencimento:</strong> ${esc(S.minhaArea.vencimento)}` : ""}</p>
@@ -353,10 +366,13 @@ function telaPagamento() {
           <button class="btn btn-claro btn-pequeno" id="sim-vencer">Simular vencimento sem pagamento</button>
         </div>
       </div>
-      <div class="planos" style="margin-bottom:18px">${cartoes}</div>
+      <h2 style="margin:4px 0 12px">Planos mensais</h2>
+      <div class="planos" style="margin-bottom:18px">${mensais}</div>
+      <h2 style="margin:4px 0 12px">Pacotes de disparos diários (avulsos)</h2>
+      <div class="planos" style="margin-bottom:18px">${pacotes}</div>
       <div class="bloco"><h2>Histórico de cobranças (teste)</h2>
         ${S.cobrancas.length ? `<table><tr><th>Data</th><th>Plano</th><th>Valor</th><th>Forma</th><th>Status</th></tr>${historico}</table>` : "<p>Nenhuma cobrança ainda.</p>"}
-        <p style="font-size:.88rem">O pagamento real acontece na página segura do Mercado Pago quando a conta for conectada. A tarifa das mensagens da Meta é cobrada à parte.</p>
+        <p style="font-size:.88rem">O pagamento real acontece na página segura do Mercado Pago quando a conta for conectada. A tarifa das mensagens da Meta é cobrada à parte em todos os planos e pacotes.</p>
       </div>`;
 }
 function ligarPagamento() {
@@ -365,13 +381,12 @@ function ligarPagamento() {
     S.cobrancas.push({ id: Date.now(), empresa: S.minhaArea.empresa, plano: plano.nome, valor: plano.preco, forma: "Mercado Pago (teste)", status: "pendente", data: hoje() });
     S.minhaArea.planoId = plano.id; salvar(); render();
   });
-  document.querySelectorAll("[data-enterprise]").forEach((b) => b.onclick = () => alert("Enterprise é sob consulta: fale com a Next Dispara pelo WhatsApp da página inicial."));
   document.getElementById("sim-aprovar").onclick = () => {
     const pendente = [...S.cobrancas].reverse().find((c) => c.status === "pendente");
     if (pendente) pendente.status = "aprovada";
-    if (S.minhaArea.planoId === "teste") S.minhaArea.planoId = "mensal";
+    if (S.minhaArea.planoId === "teste") S.minhaArea.planoId = "basico";
     S.minhaArea.status = "ativa";
-    const venc = new Date(); venc.setDate(venc.getDate() + (S.minhaArea.planoId === "diario" ? 1 : 30));
+    const venc = new Date(); venc.setDate(venc.getDate() + (planoPorId(S.minhaArea.planoId).tipo === "pacote" ? 1 : 30)); // pacote vale aquele dia; mensal, 30 dias
     S.minhaArea.vencimento = venc.toISOString().slice(0, 10);
     salvar(); render();
   };
@@ -384,7 +399,7 @@ function telaMinhaArea() {
   return cabecalho("Minha área", "Os dados da sua empresa na Next Dispara.")
     + `<div class="bloco">
         <p><strong>Empresa:</strong> ${esc(S.minhaArea.empresa)}</p>
-        <p><strong>Plano:</strong> ${plano.nome} (${plano.rotuloPreco}) — ${plano.limiteDia ? `até ${plano.limiteDia.toLocaleString("pt-BR")} números/dia` : "ilimitado no plano"}</p>
+        <p><strong>Plano:</strong> ${plano.nome} (${plano.rotuloPreco}) — ${plano.limiteDia ? `até ${plano.limiteDia.toLocaleString("pt-BR")} números/dia` : "sem limite de números do plano por enquanto"}</p>
         <p><strong>Status:</strong> ${S.minhaArea.status === "teste" ? `Teste grátis — dia ${S.minhaArea.diaTeste} de 3` : tagStatus(S.minhaArea.status)}</p>
         ${S.minhaArea.vencimento ? `<p><strong>Próximo vencimento:</strong> ${esc(S.minhaArea.vencimento)}</p>` : ""}
         <p style="font-size:.9rem;color:var(--cinza)">Campanhas ilimitadas em todos os planos. Tarifa da Meta à parte. Envie apenas para contatos que autorizaram.</p>
@@ -454,8 +469,7 @@ function ligarAdmin() {
     if (b.dataset.acao === "bloquear") e.status = e.status === "bloqueada" ? "pausada" : "bloqueada";
     if (b.dataset.acao === "estender") { e.status = "teste"; e.planoId = "teste"; e.diaTeste = 1; }
     if (b.dataset.acao === "pagamento-manual") {
-      const p = planoPorId(e.planoId === "teste" ? "mensal" : e.planoId);
-      if (p.preco == null) { alert("Enterprise: informe o valor combinado antes de marcar pagamento manual."); return; }
+      const p = planoPorId(e.planoId === "teste" ? "basico" : e.planoId);
       S.cobrancas.push({ id: Date.now(), empresa: e.nome, plano: p.nome, valor: p.preco, forma: "Manual (Pix)", status: "aprovada", data: hoje() });
       e.planoId = p.id; e.status = "ativa";
     }
