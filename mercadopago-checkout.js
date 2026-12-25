@@ -9,12 +9,15 @@
 // página segura do Mercado Pago (Pix, cartão ou boleto).
 // ============================================================
 
+// Tabela de 25/12/2026: cliente escolhe OU plano mensal OU pacote diário
+// (separados, não somam). Tarifa da Meta por mensagem é cobrada à parte.
 const PLANOS = {
-  diario:         { nome: "Next Dispara — Diário (500 números naquele dia)", valor: 99.99 },
-  mensal:         { nome: "Next Dispara — Mensal (1.000 números/dia)",       valor: 1800.0 },
-  premium:        { nome: "Next Dispara — Premium (5.000 números/dia)",      valor: 6899.0 },
-  "premium-plus": { nome: "Next Dispara — Premium Plus (10.000 números/dia)", valor: 9999.0 },
-  // enterprise: sob consulta — valor combinado, sem checkout automático
+  basico:         { nome: "Next Dispara — Plano Básico (mensal)",       valor: 99.0 },
+  profissional:   { nome: "Next Dispara — Plano Profissional (mensal)", valor: 139.0 },
+  "pacote-1000":  { nome: "Next Dispara — Pacote diário até 1.000 números",  valor: 10.90 },
+  "pacote-3000":  { nome: "Next Dispara — Pacote diário até 3.000 números",  valor: 30.90 },
+  "pacote-5000":  { nome: "Next Dispara — Pacote diário até 5.000 números",  valor: 50.90 },
+  "pacote-10000": { nome: "Next Dispara — Pacote diário até 10.000 números", valor: 90.90 },
 };
 
 export default async function handler(req, res) {
@@ -30,7 +33,7 @@ export default async function handler(req, res) {
   const { planoId, emailCliente, empresaId } = req.body || {};
   const plano = PLANOS[planoId];
   if (!plano) {
-    return res.status(400).json({ erro: "Plano inválido. Enterprise é sob consulta, fale com a Next Dispara." });
+    return res.status(400).json({ erro: "Plano inválido. Escolha um plano mensal (Básico ou Profissional) ou um pacote diário." });
   }
   if (!emailCliente || !empresaId) {
     return res.status(400).json({ erro: "Informe o e-mail do cliente e a empresa." });
