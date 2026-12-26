@@ -612,6 +612,7 @@ document.getElementById("btn-sair").onclick = async () => {
 (async () => {
   if (sb) {
     const { data } = await sb.auth.getSession();
+    if (location.hash.includes("type=recovery")) { mostrarNovaSenha(); return; }
     if (data.session) return carregarSessao(data.session.user);
     S.sessao = null;
   }
@@ -630,3 +631,24 @@ document.querySelectorAll(".olhinho").forEach((btn) => {
     input.focus();
   });
 });
+
+// Recuperação de senha: link do e-mail abre esta tela
+function mostrarNovaSenha() {
+  document.getElementById("form-entrar").classList.add("oculto");
+  document.getElementById("form-cadastrar").classList.add("oculto");
+  document.getElementById("form-nova-senha").classList.remove("oculto");
+  document.getElementById("tela-login").classList.remove("oculto");
+  document.getElementById("painel").classList.add("oculto");
+}
+if (sb) sb.auth.onAuthStateChange((evento) => { if (evento === "PASSWORD_RECOVERY") mostrarNovaSenha(); });
+document.getElementById("btn-nova-senha").onclick = async () => {
+  const s1 = document.getElementById("nova-senha").value;
+  const s2 = document.getElementById("nova-senha2").value;
+  if (s1.length < 6) return avisoLogin("A senha precisa ter pelo menos 6 caracteres.", "erro");
+  if (s1 !== s2) return avisoLogin("As duas senhas não são iguais. Confira e tente de novo.", "erro");
+  const { data, error } = await sb.auth.updateUser({ password: s1 });
+  if (error) return avisoLogin("Não consegui salvar a nova senha: " + error.message, "erro");
+  history.replaceState(null, "", location.pathname);
+  avisoLogin("Senha trocada com sucesso! Entrando…");
+  await carregarSessao(data.user);
+};
