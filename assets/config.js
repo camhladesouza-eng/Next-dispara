@@ -5,8 +5,8 @@
 window.NEXT_DISPARA_CONFIG = {
   // Cole aqui os dados do projeto "Next dispara" no Supabase:
   // Project Settings > Data API (URL) e API Keys (anon public).
-  supabaseUrl: "",      // ex.: "https://abcdefgh.supabase.co"
-  supabaseAnonKey: "",  // chave pública "anon"
+  supabaseUrl: "https://wdjvwaesoxuqfjolzkmc.supabase.co",      // ex.: "https://abcdefgh.supabase.co"
+  supabaseAnonKey: "sb_publishable__HtEO8RZu-ybdsEgAuDp0A_BSQVB8pJ",  // chave pública "anon"
 
   // Troque o WhatsApp abaixo pelo número comercial oficial quando for publicar.
   // Formato: código do país + DDD + número, só dígitos. Ex.: "5538999990000"
