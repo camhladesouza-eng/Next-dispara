@@ -351,20 +351,20 @@ function telaPagamento() {
         <li>Campanhas ilimitadas</li>
         <li>Tarifa da Meta à parte</li>
       </ul>
-      <button class="btn ${S.minhaArea.planoId === plano.id ? "btn-verde" : "btn-claro"}" data-assinar="${plano.id}">${S.minhaArea.planoId === plano.id ? "Plano atual" : (plano.tipo === "pacote" ? "Comprar pacote (teste)" : "Assinar (teste)")}</button>
+      <button class="btn ${S.minhaArea.planoId === plano.id ? "btn-verde" : "btn-claro"}" data-assinar="${plano.id}">${S.minhaArea.planoId === plano.id ? "Plano atual" : (plano.tipo === "pacote" ? "Comprar pacote" : "Assinar agora")}</button>
     </div>`;
   const mensais = PLANOS.filter((pl) => pl.tipo === "mensal").map(cartao).join("");
   const pacotes = PLANOS.filter((pl) => pl.tipo === "pacote").map(cartao).join("");
   const historico = S.cobrancas.slice().reverse().map((c) =>
     `<tr><td>${esc(c.data)}</td><td>${esc(c.plano)}</td><td>${fmtBRL(c.valor)}</td><td>${esc(c.forma)}</td><td>${c.status === "aprovada" ? '<span class="tag">Aprovada (teste)</span>' : '<span class="tag amarela">Pendente (teste)</span>'}</td></tr>`).join("");
-  return cabecalho("Pagamento", "Pagamento via Mercado Pago — Pix, cartão de crédito ou boleto. Você escolhe OU um plano mensal OU um pacote diário: são separados, não somam. Em modo de teste: nada é cobrado e nenhum dado de cartão é pedido ou guardado.")
+  return cabecalho("Pagamento", "Pagamento via Mercado Pago — Pix, cartão de crédito ou boleto. Você escolhe OU um plano mensal OU um pacote diário: são separados, não somam. O pagamento acontece na página segura do Mercado Pago: você escolhe Pix, cartão de crédito ou boleto lá. Nenhum dado de cartão fica guardado aqui.")
     + `<div class="bloco">
         <p><strong>Status:</strong> ${S.minhaArea.status === "teste" ? `Teste grátis — dia ${S.minhaArea.diaTeste} de 3 (100 números/dia, sem cartão)` : `${atual.nome} · ${tagStatus(S.minhaArea.status)}`}
         ${S.minhaArea.vencimento ? ` · <strong>Próximo vencimento:</strong> ${esc(S.minhaArea.vencimento)}` : ""}</p>
-        <div class="linha">
+        ${ehDona() ? `<div class="linha">
           <button class="btn btn-claro btn-pequeno" id="sim-aprovar">Simular pagamento aprovado</button>
           <button class="btn btn-claro btn-pequeno" id="sim-vencer">Simular vencimento sem pagamento</button>
-        </div>
+        </div>` : ""}
       </div>
       <h2 style="margin:4px 0 12px">Planos mensais</h2>
       <div class="planos" style="margin-bottom:18px">${mensais}</div>
@@ -376,12 +376,27 @@ function telaPagamento() {
       </div>`;
 }
 function ligarPagamento() {
-  document.querySelectorAll("[data-assinar]").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("[data-assinar]").forEach((b) => b.onclick = async () => {
     const plano = planoPorId(b.dataset.assinar);
-    S.cobrancas.push({ id: Date.now(), empresa: S.minhaArea.empresa, plano: plano.nome, valor: plano.preco, forma: "Mercado Pago (teste)", status: "pendente", data: hoje() });
-    S.minhaArea.planoId = plano.id; salvar(); render();
+    if (!S.sessao || !S.sessao.empresaId || !S.sessao.email) {
+      alert("Entre com sua conta para pagar. O pagamento é feito na página segura do Mercado Pago (Pix, cartão ou boleto).");
+      return;
+    }
+    b.disabled = true; b.textContent = "Abrindo pagamento seguro...";
+    try {
+      const r = await fetch("/api/mercadopago-checkout", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ planoId: plano.id, emailCliente: S.sessao.email, empresaId: S.sessao.empresaId }),
+      });
+      const dados = await r.json();
+      if (!r.ok || !dados.urlPagamento) throw new Error(dados.erro || "Pagamento indisponível no momento.");
+      location.href = dados.urlPagamento; // página segura do Mercado Pago: Pix, cartão ou boleto
+    } catch (e) {
+      alert(e.message + " Nenhuma cobrança foi feita.");
+      b.disabled = false; render();
+    }
   });
-  document.getElementById("sim-aprovar").onclick = () => {
+  const _sa=document.getElementById("sim-aprovar"); if(_sa) _sa.onclick = () => {
     const pendente = [...S.cobrancas].reverse().find((c) => c.status === "pendente");
     if (pendente) pendente.status = "aprovada";
     if (S.minhaArea.planoId === "teste") S.minhaArea.planoId = "basico";
@@ -390,7 +405,7 @@ function ligarPagamento() {
     S.minhaArea.vencimento = venc.toISOString().slice(0, 10);
     salvar(); render();
   };
-  document.getElementById("sim-vencer").onclick = () => { S.minhaArea.status = "pausada"; salvar(); render(); };
+  const _sv=document.getElementById("sim-vencer"); if(_sv) _sv.onclick = () => { S.minhaArea.status = "pausada"; salvar(); render(); };
 }
 
 /* ---------- Minha área ---------- */
@@ -481,21 +496,124 @@ function ligarAdmin() {
   });
 }
 
-/* ---------- Login / sair ---------- */
-function entrar() {
-  const nome = document.getElementById("login-nome").value.trim() || "Minha empresa";
-  const tipo = document.getElementById("login-tipo").value;
-  S.sessao = { nome, tipo };
+/* ---------- Entrar / Cadastrar (Supabase Auth) ---------- */
+// Cliente se cadastra com nome, empresa, e-mail, telefone/WhatsApp,
+// senha e plano escolhido. Começa no teste grátis de 3 dias, sem cartão.
+// Pagamento (Pix/cartão/boleto) acontece na página segura do Mercado
+// Pago, na aba Pagamento — nunca guardamos dados de cartão.
+// Nenhuma opção de administrador aparece nesta tela: a dona entra com
+// o próprio e-mail e o sistema reconhece o papel dela no banco.
+const CFG = window.NEXT_DISPARA_CONFIG || {};
+const sb = (CFG.supabaseUrl && CFG.supabaseAnonKey && window.supabase)
+  ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey)
+  : null;
+
+function avisoLogin(texto, tipo) {
+  document.getElementById("login-aviso").innerHTML =
+    texto ? `<div class="alerta ${tipo || "info"}" style="margin-top:14px">${esc(texto)}</div>` : "";
+}
+function mostrarForm(qual) {
+  const entrar = qual === "entrar";
+  document.getElementById("form-entrar").classList.toggle("oculto", !entrar);
+  document.getElementById("form-cadastrar").classList.toggle("oculto", entrar);
+  document.getElementById("aba-entrar").className = `btn btn-pequeno ${entrar ? "btn-verde" : "btn-claro"}`;
+  document.getElementById("aba-cadastrar").className = `btn btn-pequeno ${entrar ? "btn-claro" : "btn-verde"}`;
+  avisoLogin("");
+}
+document.getElementById("aba-entrar").onclick = () => mostrarForm("entrar");
+document.getElementById("aba-cadastrar").onclick = () => mostrarForm("cadastrar");
+document.getElementById("link-ir-cadastrar").onclick = (e) => { e.preventDefault(); mostrarForm("cadastrar"); };
+document.getElementById("link-ir-entrar").onclick = (e) => { e.preventDefault(); mostrarForm("entrar"); };
+if (new URLSearchParams(location.search).get("cadastro") === "1") mostrarForm("cadastrar");
+
+function semSupabase() {
+  avisoLogin("O cadastro está sendo ligado. Tente de novo em alguns minutos ou fale com a Next Dispara no WhatsApp.", "erro");
+  return true;
+}
+
+async function carregarSessao(user) {
+  const { data: perfil } = await sb.from("perfis")
+    .select("nome,papel,empresa_id,empresas(nome,status)")
+    .eq("id", user.id).single();
+  const tipo = perfil && perfil.papel === "dona" ? "dona" : "cliente";
+  const empresaNome = (perfil && perfil.empresas && perfil.empresas.nome) || (perfil && perfil.nome) || user.email;
+  S.sessao = { nome: empresaNome, tipo, email: user.email, empresaId: perfil ? perfil.empresa_id : null };
   S.verComoCliente = false;
-  S.minhaArea.empresa = nome;
+  S.minhaArea.empresa = empresaNome;
+  if (perfil && perfil.empresas && perfil.empresas.status) S.minhaArea.status = perfil.empresas.status;
   abaAtual = "inicio";
   salvar(); mostrarPainel();
 }
+
+document.getElementById("btn-cadastrar").onclick = async () => {
+  if (!sb) return semSupabase();
+  const nome = document.getElementById("cad-nome").value.trim();
+  const empresa = document.getElementById("cad-empresa").value.trim();
+  const email = document.getElementById("cad-email").value.trim().toLowerCase();
+  const telefone = document.getElementById("cad-telefone").value.replace(/\D/g, "");
+  const plano = document.getElementById("cad-plano").value;
+  const senha = document.getElementById("cad-senha").value;
+  const senha2 = document.getElementById("cad-senha2").value;
+  if (!nome || !empresa) return avisoLogin("Preencha seu nome e o nome da empresa.", "erro");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return avisoLogin("Confira o e-mail: ele será seu login.", "erro");
+  if (telefone.length < 10) return avisoLogin("Preencha o telefone/WhatsApp com DDD.", "erro");
+  if (senha.length < 6) return avisoLogin("A senha precisa ter pelo menos 6 caracteres.", "erro");
+  if (senha !== senha2) return avisoLogin("As senhas não conferem. Digite a mesma senha nos dois campos.", "erro");
+  avisoLogin("Criando sua conta...", "info");
+  const { data, error } = await sb.auth.signUp({
+    email, password: senha,
+    options: { data: { nome, empresa, telefone, plano } },
+  });
+  if (error) return avisoLogin("Não deu para cadastrar: " + error.message, "erro");
+  if (!data.session) {
+    mostrarForm("entrar");
+    return avisoLogin("Conta criada! Confirme o e-mail que enviamos para " + email + " e depois entre aqui com sua senha.", "ok");
+  }
+  const { error: erroEmpresa } = await sb.rpc("cadastrar_empresa", {
+    p_nome: nome, p_empresa: empresa, p_telefone: telefone, p_plano: plano,
+  });
+  if (erroEmpresa) return avisoLogin("Conta criada, mas faltou montar sua área: " + erroEmpresa.message, "erro");
+  avisoLogin("");
+  await carregarSessao(data.user);
+  if (plano !== "teste") { abaAtual = "pagamento"; render(); }
+};
+
+document.getElementById("btn-entrar").onclick = async () => {
+  if (!sb) return semSupabase();
+  const email = document.getElementById("entrar-email").value.trim().toLowerCase();
+  const senha = document.getElementById("entrar-senha").value;
+  if (!email || !senha) return avisoLogin("Preencha e-mail e senha.", "erro");
+  avisoLogin("Entrando...", "info");
+  const { data, error } = await sb.auth.signInWithPassword({ email, password: senha });
+  if (error) return avisoLogin("E-mail ou senha incorretos. Confira e tente de novo.", "erro");
+  avisoLogin("");
+  await carregarSessao(data.user);
+};
+
+document.getElementById("link-esqueci").onclick = async (e) => {
+  e.preventDefault();
+  if (!sb) return semSupabase();
+  const email = document.getElementById("entrar-email").value.trim().toLowerCase();
+  if (!email) return avisoLogin("Digite seu e-mail no campo acima e toque em “Esqueci minha senha”.", "erro");
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + "/painel.html" });
+  avisoLogin(error ? "Não deu para enviar: " + error.message
+                   : "Enviamos um link para trocar a senha para " + email + ".", error ? "erro" : "ok");
+};
+
 function mostrarPainel() {
   document.getElementById("tela-login").classList.toggle("oculto", !!S.sessao);
   document.getElementById("painel").classList.toggle("oculto", !S.sessao);
   if (S.sessao) render();
 }
-document.getElementById("btn-entrar").onclick = entrar;
-document.getElementById("btn-sair").onclick = () => { S.sessao = null; S.verComoCliente = false; salvar(); mostrarPainel(); };
-mostrarPainel();
+document.getElementById("btn-sair").onclick = async () => {
+  if (sb) await sb.auth.signOut();
+  S.sessao = null; S.verComoCliente = false; salvar(); mostrarPainel();
+};
+(async () => {
+  if (sb) {
+    const { data } = await sb.auth.getSession();
+    if (data.session) return carregarSessao(data.session.user);
+    S.sessao = null;
+  }
+  mostrarPainel();
+})();
