@@ -1,7 +1,15 @@
 // Configuração pública da Next Dispara (sem segredos aqui!)
-// Troque o WhatsApp abaixo pelo número comercial oficial quando for publicar.
-// Formato: código do país + DDD + número, só dígitos. Ex.: "5538999990000"
+// A chave "anon" do Supabase é pública por natureza: quem protege os
+// dados são as políticas de segurança (RLS) do banco. NUNCA cole aqui
+// a chave service_role, token do WhatsApp ou do Mercado Pago.
 window.NEXT_DISPARA_CONFIG = {
-  whatsappComercial: "", // <-- preencher antes de publicar (placeholder)
+  // Cole aqui os dados do projeto "Next dispara" no Supabase:
+  // Project Settings > Data API (URL) e API Keys (anon public).
+  supabaseUrl: "",      // ex.: "https://abcdefgh.supabase.co"
+  supabaseAnonKey: "",  // chave pública "anon"
+
+  // Troque o WhatsApp abaixo pelo número comercial oficial quando for publicar.
+  // Formato: código do país + DDD + número, só dígitos. Ex.: "5538999990000"
+  whatsappComercial: "",
   mensagemWhatsapp: "Olá! Quero conhecer a Next Dispara e começar o teste grátis de 3 dias.",
 };
