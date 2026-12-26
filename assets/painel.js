@@ -504,6 +504,7 @@ function ligarAdmin() {
 // Nenhuma opção de administrador aparece nesta tela: a dona entra com
 // o próprio e-mail e o sistema reconhece o papel dela no banco.
 const CFG = window.NEXT_DISPARA_CONFIG || {};
+const EH_RECUPERACAO = location.hash.includes("type=recovery");
 const sb = (CFG.supabaseUrl && CFG.supabaseAnonKey && window.supabase)
   ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey)
   : null;
@@ -612,7 +613,7 @@ document.getElementById("btn-sair").onclick = async () => {
 (async () => {
   if (sb) {
     const { data } = await sb.auth.getSession();
-    if (location.hash.includes("type=recovery")) { mostrarNovaSenha(); return; }
+    if (EH_RECUPERACAO) { mostrarNovaSenha(); return; }
     if (data.session) return carregarSessao(data.session.user);
     S.sessao = null;
   }
