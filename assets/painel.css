@@ -44,3 +44,8 @@ th{color:var(--cinza);font-size:.82rem;text-transform:uppercase;letter-spacing:.
   .nav-btn{white-space:nowrap;width:auto}
   .conteudo{padding:22px 16px 110px}
 }
+
+.campo-senha{position:relative}
+.campo-senha input{padding-right:48px}
+.olhinho{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:0;padding:6px;cursor:pointer;color:#667;display:grid;place-items:center}
+.olhinho:hover{color:#111}
