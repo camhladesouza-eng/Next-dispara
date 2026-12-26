@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Next Dispara — Painel</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230b0f0e'/%3E%3Cpath d='M5 12 19 5l-4.5 14-3-5.5L5 12z' fill='%2316c784'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/painel.css">
+</head>
+<body>
+
+<!-- ===== TELA DE ENTRAR / CADASTRAR ===== -->
+<section id="tela-login" class="login-tela">
+  <div class="login-cartao">
+    <a class="marca" href="index.html" style="margin-bottom:18px">
+      <span class="simbolo"><svg viewBox="0 0 24 24" fill="none" width="20" height="20"><path d="M3 11.5 21 3l-6 18-3.6-7.4L3 11.5Z" fill="#16c784"/></svg></span>
+      Next&nbsp;Dispara
+    </a>
+
+    <div class="linha" style="gap:8px;margin-bottom:6px">
+      <button class="btn btn-verde btn-pequeno" id="aba-entrar" type="button">Entrar</button>
+      <button class="btn btn-claro btn-pequeno" id="aba-cadastrar" type="button">Cadastrar</button>
+    </div>
+
+    <div id="form-entrar">
+      <h1 style="margin:10px 0 6px;font-size:1.45rem">Entrar na sua conta</h1>
+      <p style="color:var(--cinza);margin:0 0 8px">Use o e-mail e a senha que você cadastrou.</p>
+      <label for="entrar-email">E-mail</label>
+      <input id="entrar-email" type="email" placeholder="seuemail@empresa.com.br" autocomplete="email">
+      <label for="entrar-senha">Senha</label>
+      <input id="entrar-senha" type="password" placeholder="Sua senha" autocomplete="current-password">
+      <button class="btn btn-verde" id="btn-entrar" style="width:100%;justify-content:center;margin-top:14px">Entrar</button>
+      <p style="text-align:center;margin:12px 0 0"><a href="#" id="link-esqueci" style="color:var(--cinza)">Esqueci minha senha</a></p>
+      <p style="text-align:center;margin:8px 0 0;color:var(--cinza)">Ainda não tem conta? <a href="#" id="link-ir-cadastrar"><strong>Cadastre-se grátis</strong></a></p>
+    </div>
+
+    <div id="form-cadastrar" class="oculto">
+      <h1 style="margin:10px 0 6px;font-size:1.45rem">Criar sua conta</h1>
+      <p style="color:var(--cinza);margin:0 0 8px">Comece com <strong>3 dias de teste grátis</strong>, sem cartão. Você escolhe o plano agora e só paga se quiser continuar.</p>
+      <label for="cad-nome">Seu nome</label>
+      <input id="cad-nome" placeholder="Ex.: Maria Silva" autocomplete="name">
+      <label for="cad-empresa">Nome da empresa</label>
+      <input id="cad-empresa" placeholder="Ex.: Loja da Maria" autocomplete="organization">
+      <label for="cad-email">E-mail</label>
+      <input id="cad-email" type="email" placeholder="seuemail@empresa.com.br" autocomplete="email">
+      <label for="cad-telefone">Telefone / WhatsApp (com DDD)</label>
+      <input id="cad-telefone" type="tel" placeholder="Ex.: (38) 99999-0000" autocomplete="tel">
+      <label for="cad-plano">Plano que você quer</label>
+      <select id="cad-plano">
+        <option value="teste">Teste grátis — 3 dias, 100 números/dia</option>
+        <option value="basico">Básico — R$ 99/mês</option>
+        <option value="profissional">Profissional — R$ 139/mês</option>
+        <option value="pacote-1000">Pacote diário — até 1.000 números, R$ 10,90</option>
+        <option value="pacote-3000">Pacote diário — até 3.000 números, R$ 30,90</option>
+        <option value="pacote-5000">Pacote diário — até 5.000 números, R$ 50,90</option>
+        <option value="pacote-10000">Pacote diário — até 10.000 números, R$ 90,90</option>
+      </select>
+      <label for="cad-senha">Senha</label>
+      <input id="cad-senha" type="password" placeholder="Mínimo de 6 caracteres" autocomplete="new-password">
+      <label for="cad-senha2">Confirmar senha</label>
+      <input id="cad-senha2" type="password" placeholder="Repita a senha" autocomplete="new-password">
+      <button class="btn btn-verde" id="btn-cadastrar" style="width:100%;justify-content:center;margin-top:14px">Cadastrar e começar o teste grátis</button>
+      <p style="text-align:center;margin:12px 0 0;color:var(--cinza)">Já tem conta? <a href="#" id="link-ir-entrar"><strong>Entrar</strong></a></p>
+    </div>
+
+    <div id="login-aviso"></div>
+    <p style="text-align:center;margin:16px 0 0"><a href="index.html" style="color:var(--cinza)">← Voltar para a página inicial</a></p>
+  </div>
+</section>
+
+<!-- ===== PAINEL ===== -->
+<div id="painel" class="layout oculto">
+  <aside class="lateral">
+    <a class="marca" href="index.html">
+      <span class="simbolo"><svg viewBox="0 0 24 24" fill="none" width="20" height="20"><path d="M3 11.5 21 3l-6 18-3.6-7.4L3 11.5Z" fill="#16c784"/></svg></span>
+      Next&nbsp;Dispara
+    </a>
+    <nav id="menu-lateral"></nav>
+    <div class="rodape-lateral">
+      <div id="quem-esta"></div>
+      <button class="nav-btn" id="btn-sair" style="padding-left:0">🚪 Sair</button>
+    </div>
+  </aside>
+  <main class="conteudo">
+    <div class="faixa-teste">🧪 <strong>Modo de teste:</strong> nada sai no WhatsApp de verdade, nenhuma cobrança é feita e não há custo. O envio e o pagamento reais entram quando conectar o WhatsApp oficial (Meta) e o Mercado Pago.</div>
+    <div id="conteudo-aba"></div>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assets/config.js"></script>
+<script src="assets/painel.js"></script>
+</body>
+</html>
