@@ -617,3 +617,16 @@ document.getElementById("btn-sair").onclick = async () => {
   }
   mostrarPainel();
 })();
+
+// Olhinho: mostrar/esconder senha
+document.querySelectorAll(".olhinho").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const input = btn.parentElement.querySelector("input");
+    const mostrar = input.type === "password";
+    input.type = mostrar ? "text" : "password";
+    btn.setAttribute("aria-label", mostrar ? "Esconder senha" : "Mostrar senha");
+    btn.title = mostrar ? "Esconder senha" : "Mostrar senha";
+    btn.style.opacity = mostrar ? ".45" : "1";
+    input.focus();
+  });
+});
