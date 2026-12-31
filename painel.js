@@ -504,6 +504,7 @@ function ligarAdmin() {
 // Nenhuma opção de administrador aparece nesta tela: a dona entra com
 // o próprio e-mail e o sistema reconhece o papel dela no banco.
 const CFG = window.NEXT_DISPARA_CONFIG || {};
+const EH_RECUPERACAO = location.hash.includes("type=recovery");
 const sb = (CFG.supabaseUrl && CFG.supabaseAnonKey && window.supabase)
   ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey)
   : null;
@@ -532,9 +533,24 @@ function semSupabase() {
 }
 
 async function carregarSessao(user) {
-  const { data: perfil } = await sb.from("perfis")
+  const buscar = () => sb.from("perfis")
     .select("nome,papel,empresa_id,empresas(nome,status)")
-    .eq("id", user.id).single();
+    .eq("id", user.id).maybeSingle();
+  let { data: perfil, error } = await buscar();
+  if (!error && !perfil) {
+    // primeiro acesso (inclusive depois de confirmar o e-mail): cria a área
+    const m = user.user_metadata || {};
+    ({ error } = await sb.rpc("cadastrar_empresa", {
+      p_nome: m.nome || "", p_empresa: m.empresa || "", p_telefone: m.telefone || "", p_plano: m.plano || "teste",
+    }));
+    if (!error) ({ data: perfil, error } = await buscar());
+  }
+  if (error || !perfil) {
+    S.sessao = null; mostrarPainel();
+    return avisoLogin("Não consegui abrir sua área. Tente de novo ou fale com a Next Dispara.", "erro");
+  }
+  // não mistura dados de contas diferentes no mesmo aparelho
+  if (S.donoId !== user.id) { S = estadoInicial(); S.donoId = user.id; }
   const tipo = perfil && perfil.papel === "dona" ? "dona" : "cliente";
   const empresaNome = (perfil && perfil.empresas && perfil.empresas.nome) || (perfil && perfil.nome) || user.email;
   S.sessao = { nome: empresaNome, tipo, email: user.email, empresaId: perfil ? perfil.empresa_id : null };
@@ -569,10 +585,6 @@ document.getElementById("btn-cadastrar").onclick = async () => {
     mostrarForm("entrar");
     return avisoLogin("Conta criada! Confirme o e-mail que enviamos para " + email + " e depois entre aqui com sua senha.", "ok");
   }
-  const { error: erroEmpresa } = await sb.rpc("cadastrar_empresa", {
-    p_nome: nome, p_empresa: empresa, p_telefone: telefone, p_plano: plano,
-  });
-  if (erroEmpresa) return avisoLogin("Conta criada, mas faltou montar sua área: " + erroEmpresa.message, "erro");
   avisoLogin("");
   await carregarSessao(data.user);
   if (plano !== "teste") { abaAtual = "pagamento"; render(); }
@@ -612,6 +624,7 @@ document.getElementById("btn-sair").onclick = async () => {
 (async () => {
   if (sb) {
     const { data } = await sb.auth.getSession();
+    if (EH_RECUPERACAO) { mostrarNovaSenha(); return; }
     if (data.session) return carregarSessao(data.session.user);
     S.sessao = null;
   }
@@ -630,3 +643,24 @@ document.querySelectorAll(".olhinho").forEach((btn) => {
     input.focus();
   });
 });
+
+// Recuperação de senha: link do e-mail abre esta tela
+function mostrarNovaSenha() {
+  document.getElementById("form-entrar").classList.add("oculto");
+  document.getElementById("form-cadastrar").classList.add("oculto");
+  document.getElementById("form-nova-senha").classList.remove("oculto");
+  document.getElementById("tela-login").classList.remove("oculto");
+  document.getElementById("painel").classList.add("oculto");
+}
+if (sb) sb.auth.onAuthStateChange((evento) => { if (evento === "PASSWORD_RECOVERY") mostrarNovaSenha(); });
+document.getElementById("btn-nova-senha").onclick = async () => {
+  const s1 = document.getElementById("nova-senha").value;
+  const s2 = document.getElementById("nova-senha2").value;
+  if (s1.length < 6) return avisoLogin("A senha precisa ter pelo menos 6 caracteres.", "erro");
+  if (s1 !== s2) return avisoLogin("As duas senhas não são iguais. Confira e tente de novo.", "erro");
+  const { data, error } = await sb.auth.updateUser({ password: s1 });
+  if (error) return avisoLogin("Não consegui salvar a nova senha: " + error.message, "erro");
+  history.replaceState(null, "", location.pathname);
+  avisoLogin("Senha trocada com sucesso! Entrando…");
+  await carregarSessao(data.user);
+};
