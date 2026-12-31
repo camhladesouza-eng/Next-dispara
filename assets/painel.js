@@ -206,17 +206,17 @@ function ligarContatos() {
     const vistos = new Set(); const validos = []; const invalidos = []; let repetidos = 0;
     for (const item of itens) {
       const tel = normalizarTelefone(item.telefone);
-      if (!telefoneValido(tel)) { invalidos.push(item.telefone); continue; }
+      if (!telefoneValido(tel) || !item.origem) { invalidos.push(item.telefone); continue; }
       if (existentes.has(tel) || vistos.has(tel)) { repetidos++; continue; }
       vistos.add(tel);
       validos.push({ nome: item.nome, telefone: tel, origem: item.origem, bloqueado: false });
     }
     revisao = { validos, repetidos, invalidos };
     document.getElementById("resultado-revisao").innerHTML =
-      `<div class="alerta info">✅ <strong>${validos.length}</strong> válido(s) · 🔁 <strong>${repetidos}</strong> repetido(s) barrado(s) · ⚠️ <strong>${invalidos.length}</strong> inválido(s) barrado(s)${invalidos.length ? `: ${esc(invalidos.join(", "))}` : ""}</div>`
+      `<div class="alerta info">✅ <strong>${validos.length}</strong> válido(s) · 🔁 <strong>${repetidos}</strong> repetido(s) barrado(s) · ⚠️ <strong>${invalidos.length}</strong> inválido(s) ou sem origem da autorização${invalidos.length ? `: ${esc(invalidos.join(", "))}` : ""}</div>`
       + (validos.length ? `<button class="btn btn-verde" id="btn-salvar-contatos">Salvar ${validos.length} contato(s)</button>` : "");
     const btn = document.getElementById("btn-salvar-contatos");
-    if (btn) btn.onclick = () => { S.contatos.push(...revisao.validos); salvar(); render(); };
+    if (btn) btn.onclick = async () => { btn.disabled = true; if (!(await gravarContatos(revisao.validos))) { btn.disabled = false; return; } S.contatos.push(...revisao.validos); salvar(); render(); };
   };
 }
 
@@ -258,7 +258,7 @@ function ligarMensagem() {
     };
     leitor.readAsDataURL(arq);
   };
-  document.getElementById("btn-salvar-msg").onclick = () => { S.mensagem.texto = texto.value.trim(); salvar(); render(); };
+  document.getElementById("btn-salvar-msg").onclick = async () => { S.mensagem.texto = texto.value.trim(); salvar(); await gravarMensagem(S.mensagem.texto); render(); };
   const remover = document.getElementById("btn-remover-img");
   if (remover) remover.onclick = () => { S.mensagem.imagemDataUrl = ""; S.mensagem.imagemNome = ""; salvar(); render(); };
 }
@@ -332,6 +332,8 @@ function ligarRespostas() {
     if (texto.toUpperCase() === "SAIR") {
       const contato = S.contatos.find((c) => c.telefone === tel);
       if (contato) contato.bloqueado = true;
+      if (sb && S.sessao.empresaId) sb.from("contatos").update({ bloqueado_sair: true }).eq("empresa_id", S.sessao.empresaId).eq("telefone", tel)
+        .then(({ error }) => { if (error) alert("Não consegui salvar o bloqueio: " + error.message); });
     }
     salvar(); render();
   };
@@ -532,6 +534,51 @@ function semSupabase() {
   return true;
 }
 
+/* ---------- Contatos e mensagem no Supabase ---------- */
+async function gravarContatos(lista) {
+  const id = S.sessao?.empresaId;
+  if (!sb || !id) return true; // sem empresa (conta da dona): fica só no aparelho
+  const linhas = lista.filter((c) => c.origem).map((c) => ({
+    empresa_id: id, nome: c.nome || null, telefone: c.telefone,
+    origem_autorizacao: c.origem, bloqueado_sair: !!c.bloqueado,
+  }));
+  for (let i = 0; i < linhas.length; i += 500) {
+    const { error } = await sb.from("contatos")
+      .upsert(linhas.slice(i, i + 500), { onConflict: "empresa_id,telefone", ignoreDuplicates: true });
+    if (error) { alert("Não consegui salvar os contatos no servidor: " + error.message); return false; }
+  }
+  return true;
+}
+async function gravarMensagem(texto) {
+  const id = S.sessao?.empresaId;
+  if (!sb || !id || !texto) return;
+  const { data, error } = await sb.from("modelos_mensagem").select("id").eq("empresa_id", id).eq("nome", "principal").limit(1);
+  const r = error ? { error } : data.length
+    ? await sb.from("modelos_mensagem").update({ texto }).eq("id", data[0].id)
+    : await sb.from("modelos_mensagem").insert({ empresa_id: id, nome: "principal", texto });
+  if (r.error) alert("Não consegui salvar a mensagem no servidor: " + r.error.message);
+}
+async function carregarDados() {
+  const id = S.sessao?.empresaId;
+  if (!id) return;
+  // envia primeiro o que já estava só neste aparelho
+  if (!(await gravarContatos(S.contatos))) return;
+  const todos = [];
+  for (let i = 0; ; i += 1000) {
+    const { data, error } = await sb.from("contatos")
+      .select("nome,telefone,origem_autorizacao,bloqueado_sair")
+      .eq("empresa_id", id).order("telefone").range(i, i + 999);
+    if (error) return;
+    todos.push(...data);
+    if (data.length < 1000) break;
+  }
+  const semOrigem = S.contatos.filter((c) => !c.origem);
+  S.contatos = todos.map((c) => ({ nome: c.nome || "", telefone: c.telefone, origem: c.origem_autorizacao, bloqueado: c.bloqueado_sair })).concat(semOrigem);
+  const { data: msg } = await sb.from("modelos_mensagem").select("texto").eq("empresa_id", id).eq("nome", "principal").limit(1);
+  if (msg?.length) S.mensagem.texto = msg[0].texto;
+  else await gravarMensagem(S.mensagem.texto);
+}
+
 async function carregarSessao(user) {
   const buscar = () => sb.from("perfis")
     .select("nome,papel,empresa_id,empresas(nome,status)")
@@ -558,6 +605,7 @@ async function carregarSessao(user) {
   S.minhaArea.empresa = empresaNome;
   if (perfil && perfil.empresas && perfil.empresas.status) S.minhaArea.status = perfil.empresas.status;
   abaAtual = "inicio";
+  await carregarDados();
   salvar(); mostrarPainel();
 }
 
@@ -607,7 +655,7 @@ document.getElementById("link-esqueci").onclick = async (e) => {
   if (!sb) return semSupabase();
   const email = document.getElementById("entrar-email").value.trim().toLowerCase();
   if (!email) return avisoLogin("Digite seu e-mail no campo acima e toque em “Esqueci minha senha”.", "erro");
-  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + "/painel.html" });
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
   avisoLogin(error ? "Não deu para enviar: " + error.message
                    : "Enviamos um link para trocar a senha para " + email + ".", error ? "erro" : "ok");
 };
