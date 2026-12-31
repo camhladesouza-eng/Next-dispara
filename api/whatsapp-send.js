@@ -19,6 +19,22 @@
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ erro: "Método não permitido." });
 
+  // Só a dona, logada, pode enviar (até existir a fila com as conferências no servidor).
+  const { SUPABASE_URL: url, SUPABASE_ANON_KEY: anon } = process.env;
+  const auth = req.headers?.authorization || "";
+  if (!url || !anon) return res.status(503).json({ erro: "Login do servidor não configurado. Nada foi enviado." });
+  if (!auth.startsWith("Bearer ")) return res.status(401).json({ erro: "Faça login. Nada foi enviado." });
+  try {
+    const r = await fetch(`${url}/rest/v1/rpc/eh_dona`, {
+      method: "POST",
+      headers: { apikey: anon, Authorization: auth, "Content-Type": "application/json" },
+      body: "{}",
+    });
+    if (!r.ok || (await r.json()) !== true) return res.status(403).json({ erro: "Sem permissão. Nada foi enviado." });
+  } catch {
+    return res.status(502).json({ erro: "Não foi possível conferir o login. Nada foi enviado." });
+  }
+
   const token = process.env.WHATSAPP_TOKEN;                 // só servidor
   const phoneNumberIdPadrao = process.env.WHATSAPP_PHONE_NUMBER_ID;
   if (!token) {
@@ -27,8 +43,8 @@ export default async function handler(req, res) {
     });
   }
 
-  const { telefone, nomeModeloMeta, idioma = "pt_BR", imagemUrl, phoneNumberId } = req.body || {};
-  const remetenteId = phoneNumberId || phoneNumberIdPadrao;
+  const { telefone, nomeModeloMeta, idioma = "pt_BR", imagemUrl } = req.body || {};
+  const remetenteId = phoneNumberIdPadrao;
   if (!telefone || !nomeModeloMeta || !remetenteId) {
     return res.status(400).json({ erro: "Informe telefone, modelo aprovado na Meta e o número remetente." });
   }
