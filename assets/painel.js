@@ -533,9 +533,24 @@ function semSupabase() {
 }
 
 async function carregarSessao(user) {
-  const { data: perfil } = await sb.from("perfis")
+  const buscar = () => sb.from("perfis")
     .select("nome,papel,empresa_id,empresas(nome,status)")
-    .eq("id", user.id).single();
+    .eq("id", user.id).maybeSingle();
+  let { data: perfil, error } = await buscar();
+  if (!error && !perfil) {
+    // primeiro acesso (inclusive depois de confirmar o e-mail): cria a área
+    const m = user.user_metadata || {};
+    ({ error } = await sb.rpc("cadastrar_empresa", {
+      p_nome: m.nome || "", p_empresa: m.empresa || "", p_telefone: m.telefone || "", p_plano: m.plano || "teste",
+    }));
+    if (!error) ({ data: perfil, error } = await buscar());
+  }
+  if (error || !perfil) {
+    S.sessao = null; mostrarPainel();
+    return avisoLogin("Não consegui abrir sua área. Tente de novo ou fale com a Next Dispara.", "erro");
+  }
+  // não mistura dados de contas diferentes no mesmo aparelho
+  if (S.donoId !== user.id) { S = estadoInicial(); S.donoId = user.id; }
   const tipo = perfil && perfil.papel === "dona" ? "dona" : "cliente";
   const empresaNome = (perfil && perfil.empresas && perfil.empresas.nome) || (perfil && perfil.nome) || user.email;
   S.sessao = { nome: empresaNome, tipo, email: user.email, empresaId: perfil ? perfil.empresa_id : null };
@@ -570,10 +585,6 @@ document.getElementById("btn-cadastrar").onclick = async () => {
     mostrarForm("entrar");
     return avisoLogin("Conta criada! Confirme o e-mail que enviamos para " + email + " e depois entre aqui com sua senha.", "ok");
   }
-  const { error: erroEmpresa } = await sb.rpc("cadastrar_empresa", {
-    p_nome: nome, p_empresa: empresa, p_telefone: telefone, p_plano: plano,
-  });
-  if (erroEmpresa) return avisoLogin("Conta criada, mas faltou montar sua área: " + erroEmpresa.message, "erro");
   avisoLogin("");
   await carregarSessao(data.user);
   if (plano !== "teste") { abaAtual = "pagamento"; render(); }
